@@ -32,8 +32,10 @@ until the gates below are complete.
   PATH. A read-only live check confirmed this lookup locates the executable
   on the running legacy image; it has not been checked in the future
   promoted image. The built-in protected Jira server remains
-  deployment-owned and is not redeclared here. Enabling dispatch is gated
-  on verifying the lookup in the promoted runner and the MCP handshake in
+  deployment-owned and is not redeclared here. Before enabling dispatch,
+  verify that `sh` is available, the lookup finds the executable beside
+  Node in the promoted runner, no persona MCP configuration overrides
+  this server with a bare command, and the MCP handshake succeeds in
   staging; no operational claim is made here.
 - Preflights are declared in `instance.yaml` and executed by the dispatcher's
   TypeScript engine (`@rehor/preflights`) instead of the workflow default
@@ -88,11 +90,21 @@ until the gates below are complete.
    live app-interface values, preserving existing task identity and
    backlog selection; retrieval and live placement are still verified on
    the gate 6 cycles. The live deployment also has `BOT_BOARD_NAME` and
-   `BOT_SPRINT_PREFIX` empty and no `BOT_BOARD_ID`, and the pinned
-   `jira-sprint` workflow skips adding backlog work to a sprint without
-   board identity, so this preserves current behavior rather than fixing
-   it. The instance owner must confirm the intended board/sprint placement
-   before cutover. The `jira-sprint` preflight declares no `with.email`:
+   `BOT_SPRINT_PREFIX` empty and no `BOT_BOARD_ID`. In the sandbox this
+   profile avoids the claim-ticket helper regardless of board
+   configuration: the helper fail-fasts on board resolution after
+   assign/transition and before task tracking, and its `task_add` posts
+   directly to `${BOT_MEMORY_URL}/tasks` without authentication, while
+   the sandbox uses authenticated MCP. The profile's instructions claim
+   manually and track through the authenticated `task_add` immediately;
+   when no board identity is configured, sprint placement is skipped.
+   The instance owner must confirm the intended board/sprint placement.
+   Staged verification must confirm task tracking and that placement
+   before cutover — model compliance with these instructions is not assumed
+   proven. If a sprint prefix is required, the pinned OpenCode sandbox
+   environment does not automatically forward `BOT_SPRINT_PREFIX`;
+   configure and verify its delivery separately.
+   The `jira-sprint` preflight declares no `with.email`:
    in the pinned dispatcher revision (`f23332e`) it falls back to the
    deployment `BOT_JIRA_EMAIL` automatically, and only an explicit
    non-blank `with.email` overrides it; verify assigned-ticket behavior
@@ -116,13 +128,13 @@ until the gates below are complete.
 
 The old pinned Python `InstanceConfig` ignores the new profile keys
 (`runtime`, `provider`, `model`, `schedule`, `preflights`), so the currently
-deployed image keeps its runtime behavior with this config merged — but that
-alone does not prove instructions are unchanged. The old image syncs this
-repository dynamically and re-assembles `CLAUDE.md` from the `claude_md`
-strategy on every cycle; instance guidance survives the merge only because
-the legacy `CLAUDE.md` and its `claude_md: append` strategy are retained in
-this repository. Keep that compatibility until the legacy deployment is
-retired.
+deployed image keeps its Python runtime with this config merged — but that
+alone does not prove instructions or MCP configuration are unchanged. The
+old image syncs this repository dynamically and re-assembles `CLAUDE.md` from
+the `claude_md` strategy on every cycle; instance guidance survives the
+merge only because the legacy `CLAUDE.md` and its `claude_md: append`
+strategy are retained in this repository. Keep that compatibility until
+the legacy deployment is retired.
 
 Full rollback sequence:
 
@@ -131,9 +143,13 @@ Full rollback sequence:
    launching this profile and drained in-flight runs. The dispatcher does
    not read `BOT_EXECUTION_ENGINE` for disabling — removal from dispatcher
    configuration is the disable path.
-2. Restore the known-good legacy image and configuration revision via
-   GitOps. Setting `BOT_EXECUTION_ENGINE: python` alone does not restart or
-   re-enable the legacy deployment.
+2. Restore the verified pre-migration image and configuration revision
+   via GitOps. The live legacy deployment ran image tag `7d30065` at the
+   time of the read-only check; confirm the actual tag at rollback time
+   rather than assuming it is permanent. Do not bump the legacy deployment
+   to the new runner image before cutover: the `f23332e` Python runner
+   rejects `runtime: opencode`. Setting `BOT_EXECUTION_ENGINE: python`
+   alone does not restart or re-enable the legacy deployment.
 3. Release the approved pause from the cutover and resume KEDA on the
    legacy Deployment; the cron `ScaledObject` then scales it back up
    inside its windows.

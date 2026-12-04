@@ -2,7 +2,7 @@
   "mcpServers": {
     "hcc-patternfly-data-view": {
       "command": "sh",
-      "args": ["-c", "exec \"$(dirname \"$(node -p process.execPath)\")/hcc-pf-mcp\""]
+      "args": ["-c", "set -e; nb=$(node -p process.execPath 2>/dev/null) || exit 127; case $nb in /*) ;; *) exit 127;; esac; nd=$(dirname \"$nb\"); [ -x \"$nd/hcc-pf-mcp\" ] || exit 127; exec \"$nd/hcc-pf-mcp\""]
     }
   }
 }

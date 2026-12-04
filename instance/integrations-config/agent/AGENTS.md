@@ -64,6 +64,41 @@ current repository's existing lint, typecheck, compiler, and test targets for
 diagnostics and verification, and report the commands actually run and their
 results. Do not claim LSP diagnostics were performed.
 
+## Ticket Claiming and Tracking Override
+
+Do not invoke the `claim-ticket` skill or its `claim_ticket_operations.py`
+script in this sandbox profile, regardless of board configuration: besides
+failing fast at board resolution when no board is configured, its `task_add`
+step POSTs unauthenticated to `${BOT_MEMORY_URL}/tasks`, a route the sandbox
+memory service does not expose — task writes go through the authenticated
+memory MCP only — so it can never track a claimed ticket here. Claim and
+track manually. The ordering below intentionally differs from the shared
+workflow's sequence: tracking happens immediately after the claim, before
+any sprint operations, so a sprint API failure cannot leave a claimed ticket
+untracked.
+
+1. Assign using `$BOT_JIRA_EMAIL` (never `jira_get_user_profile`) and
+   transition the ticket to "In Progress". If assignment or transition
+   fails, report the failure and stop; do not implement.
+2. Track immediately via the authenticated `task_add` MCP tool with
+   `external_key`, `instance_id` from `$BOT_INSTANCE_ID`, `repo`,
+   `branch` (`bot/<KEY>`), `status: in_progress`, title, summary, and
+   metadata — before any sprint handling or implementation work. The
+   `instance_id` argument scopes task ownership; omitting it creates a
+   task with a NULL instance.
+3. Handle the sprint: read `customfield_10020` via `jira_get_issue` first;
+   an active or future sprint already assigned → preserve it and skip
+   sprint handling. No sprint and neither `BOT_BOARD_ID` nor
+   `BOT_BOARD_NAME` set → skip sprint assignment; never invent or hardcode
+   a board ID. Otherwise follow the shared board rules to add the ticket to
+   the active sprint.
+4. Proceed to implementation.
+
+If task tracking fails, comment on the Jira ticket reporting the failure and
+stop the cycle for retry; do not start implementation on an untracked
+ticket. This override is instruction-level only: the staging gate must still
+verify actual claim and tracking behavior on a real cycle.
+
 ## Supported Repositories
 
 Select the repository from the ticket's canonical `repo:` label and
@@ -92,14 +127,15 @@ Before working on a repo with `package.json`, prefer its `.nvmrc` or
 ```bash
 nvm use          # reads .nvmrc if present
 nvm install 20   # install + switch to Node 20
-nvm use default  # back to default (22)
+nvm use default  # back to the image default
 ```
 
 If the required version cannot be installed or used, choose the closest
 installed Node version and continue implementation. Do not change repository
 runtime declarations or package/npm configuration. Report the actual version
 and compatibility uncertainty; run available checks and accurately report
-skips. Default: Node.js 22 LTS. Available globally via `/usr/local/bin/node`.
+skips. Node is available globally via `/usr/local/bin/node`; check the
+installed version in the runner image.
 
 ### Go (goenv)
 
@@ -113,8 +149,8 @@ goenv global 1.23.0               # set as default
 goenv local 1.24.2                # set for current directory only
 ```
 
-Pre-installed: Go 1.24.2 (default), 1.25.7. Available globally via
-`/usr/local/bin/go`.
+Check `goenv versions` and `go version` for the runner image's installed
+versions. Go is available globally via `/usr/local/bin/go`.
 
 ### When to switch
 

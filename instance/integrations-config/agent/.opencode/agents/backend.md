@@ -19,8 +19,8 @@ branches on the current upstream default branch.
 
 - Read the repository's own AGENTS.md/README and follow its architecture, API,
   and testing conventions.
-- Check `go.mod` and switch Go version with `eval "$(use-go <version>)"` if
-  needed.
+- Check `go.mod` and follow the instance's `goenv` version guidance if a
+  different Go version is needed.
 - If required guidance or dependency setup fails, stop and report the blocker
   to the coordinator.
 
