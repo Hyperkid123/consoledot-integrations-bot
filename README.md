@@ -21,7 +21,8 @@ consoledot-integrations-bot/
 │       ├── opencode-deployment.json  # Provider/model config (no secrets)
 │       └── agent/
 │           ├── instance.yaml     # Dispatcher profile: image, env, preflights
-│           ├── AGENTS.md          # Native instance instructions
+│           ├── AGENTS.md          # OpenCode-native instance instructions
+│           ├── CLAUDE.md          # Legacy instructions, retained for the running legacy image and rollback
 │           ├── opencode.json      # Default agent + delegation depth
 │           ├── .opencode/agents/  # Native subagents (coordinator, backend, frontend, app-interface)
 │           ├── project-repos.json # Repos the bot works on
@@ -29,7 +30,7 @@ consoledot-integrations-bot/
 └── README.md
 ```
 
-Preflights are declared in `instance.yaml` (`gh-pr-status`, `gl-mr-status`, `jira-sprint`) and executed by the dispatcher's TypeScript engine; this repository ships no preflight scripts.
+Preflights are declared in `instance.yaml` (`gh-pr-status`, `gl-mr-status`, `jira-sprint`) and executed by the dispatcher's TypeScript engine; this repository ships no preflight scripts. The legacy `CLAUDE.md` and its `claude_md: append` strategy remain in place for the running legacy image and rollback.
 
 See [HYPERSHELL-MIGRATION.md](HYPERSHELL-MIGRATION.md) for rollout gates, prerequisites, and rollback.
 

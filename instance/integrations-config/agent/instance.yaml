@@ -1,7 +1,6 @@
 workflow: jira-sprint
 source: jira
-# OpenCode V2/OpenAI profile. Removing these selectors restores Python/Claude
-# runtime defaults; native subagents and MCP settings apply only to OpenCode.
+# OpenCode V2/OpenAI selectors; the legacy Python image ignores them.
 runtime: opencode
 provider: rehor-openai
 # OpenCode 2.1.2 applies the runner-selected root model to the primary session.
@@ -12,6 +11,9 @@ envs:
   - patternfly-mcp
   - slack
   - container-scan
+# Legacy Claude guidance assembly; retained for rollback.
+claude_md:
+  strategy: append
 # Sandbox image launched by the agent dispatcher for this profile.
 image:
   repository: quay.io/redhat-services-prod/hcc-integrations-tenant/consoledot-integrations-bot
@@ -19,7 +21,8 @@ image:
   tag: latest
 # Non-secret profile settings for dispatcher wiring and the sandbox runner.
 env:
-  BOT_INSTANCE_ID: Jan Nepomucký z Karlova mostu
+  # Matches the legacy deployment identity.
+  BOT_INSTANCE_ID: consoledot-integrations-bot
   BOT_LABEL: hcc-ai-integrations
   BOT_CONFIG_PATH: instance/integrations-config
   BOT_EXECUTION_ENGINE: coordinator
@@ -32,4 +35,16 @@ preflights:
   - id: jira-sprint
     with:
       label: hcc-ai-integrations
-      include_backlog: false
+      include_backlog: true
+# Mirrors the legacy KEDA cron-scaler windows.
+schedule:
+  triggers:
+    - timezone: America/Chicago
+      start: "0 8 * * 1-5"
+      end: "0 17 * * 1-5"
+    - timezone: America/New_York
+      start: "0 8 * * 1-5"
+      end: "0 17 * * 1-5"
+    - timezone: UTC
+      start: "0 8 * * 1-5"
+      end: "0 17 * * 1-5"
