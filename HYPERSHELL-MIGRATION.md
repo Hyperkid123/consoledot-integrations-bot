@@ -22,7 +22,7 @@ until the gates below are complete.
   repository dynamically and re-assembles `CLAUDE.md` every cycle, so
   removing it would silently drop instance guidance before cutover and
   weaken rollback.
-- The legacy Slack webhook is empty and that no-op is preserved. Optional
+- The legacy Slack webhook is empty, and this PR preserves that no-op. Optional
   notifications would require a separately provisioned team-managed tier-2
   secret (with ESO/RBAC and sandbox env delivery); this PR references no
   placeholder for it until it is provisioned.
@@ -45,11 +45,16 @@ until the gates below are complete.
 - The legacy `deploy/template.yaml` Deployment is left untouched; this
   repository moves to dispatcher-managed sandboxes and does not maintain the
   classic template further.
+- The `dev-bot` submodule pin advances `f23332e` → `ba2e129`, the same
+  gitlink targeted by the open MintMaker digest PR
+  [#38](https://github.com/RedHatInsights/consoledot-integrations-bot/pull/38).
+  Both PRs change only the `dev-bot` gitlink, so whichever merges first makes
+  the other's gitlink hunk redundant; there is no content conflict.
 
 ## Before rollout
 
 1. Deploy a dispatcher image built from the pinned `dev-bot` revision
-   (`f23332e`, strictly containing rehor
+   (`ba2e129`, strictly containing rehor
    [#679](https://github.com/OpenShift-Fleet/rehor/pull/679)) or newer. Rehor
    #667 (TypeScript preflights) and #668 (top-level `env`) are merged and
    contained in the pin, along with #674 (schedule evaluation), #678 (Jira
@@ -59,6 +64,18 @@ until the gates below are complete.
    fix), #683 (Grype Brotli fix), and #688 (sandbox env delivery). Older
    dispatchers do not read top-level `env` and cannot run the declared
    preflights.
+   The pin advance `f23332e` → `ba2e129` was audited over
+   `463ec7c`..`ba2e129`, continuing the earlier `f23332e`..`463ec7c`
+   review: `jira-sprint` and `gl-mr-status` are untouched, `gh-pr-status`
+   gains only the opt-in `blocked_retry_stable_identity` input (default
+   off, production parity), and the populated registry, agent-profiles
+   schema, schedule semantics, and secret rendering are unchanged. The
+   remainder is dispatcher robustness (#719 bounded settlement retry, #721
+   gateway session failure classification), an additive `pickup_label:`
+   line in `jira-sprint` candidate prompts (#717), an optional
+   dispatcher-verified Jira identity consumed only by
+   `fabric-project-state` (#718), and coordinator/dashboard audit
+   dependency bumps (#716).
 2. No new mandatory per-instance secret is introduced here. The model proxy
    URL and the proxy's upstream credential are already configured
    platform-side, and the dispatcher delivers the model credential to each
@@ -105,7 +122,7 @@ until the gates below are complete.
    environment does not automatically forward `BOT_SPRINT_PREFIX`;
    configure and verify its delivery separately.
    The `jira-sprint` preflight declares no `with.email`:
-   in the pinned dispatcher revision (`f23332e`) it falls back to the
+   in the pinned dispatcher revision (`ba2e129`) it falls back to the
    deployment `BOT_JIRA_EMAIL` automatically, and only an explicit
    non-blank `with.email` overrides it; verify assigned-ticket behavior
    on the gate 6 cycles.
@@ -147,7 +164,7 @@ Full rollback sequence:
    via GitOps. The live legacy deployment ran image tag `7d30065` at the
    time of the read-only check; confirm the actual tag at rollback time
    rather than assuming it is permanent. Do not bump the legacy deployment
-   to the new runner image before cutover: the `f23332e` Python runner
+   to the new runner image before cutover: the `ba2e129` Python runner
    rejects `runtime: opencode`. Setting `BOT_EXECUTION_ENGINE: python`
    alone does not restart or re-enable the legacy deployment.
 3. Release the approved pause from the cutover and resume KEDA on the
