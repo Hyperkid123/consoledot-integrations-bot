@@ -42,9 +42,15 @@ until the gates below are complete.
   Python set: `gh-pr-status`, `gl-mr-status`, `jira-sprint`.
 - Top-level `env` carries the non-secret profile settings for dispatcher wiring
   and the sandbox runner.
-- The legacy `deploy/template.yaml` Deployment is left untouched; this
-  repository moves to dispatcher-managed sandboxes and does not maintain the
-  classic template further.
+- The legacy `deploy/template.yaml` stays a frozen pre-migration artifact —
+  this repository moves to dispatcher-managed sandboxes and does not
+  maintain the classic template further — with one deliberate exception
+  decided after this PR was opened: template PR
+  [#43](https://github.com/RedHatInsights/consoledot-integrations-bot/pull/43)
+  adds an optional `KEDA_ANNOTATIONS` parameter (default `{}`) whose value
+  is rendered as annotations on the cron `ScaledObject`, so the cutover can
+  declare a durable, GitOps-managed KEDA pause. This PR itself still does
+  not touch the template, and nothing else in it changes.
 - The `dev-bot` submodule pin advances `f23332e` → `ba2e129`, the same
   gitlink targeted by the open MintMaker digest PR
   [#38](https://github.com/RedHatInsights/consoledot-integrations-bot/pull/38).
@@ -83,10 +89,11 @@ until the gates below are complete.
    inject the real token into a sandbox, so the profile only references it
    by name. This PR contains no secret. Registering this repository in the
    dispatcher's `AGENT_DISPATCHER_CONFIG_REPOS` is an intentional later
-   cutover step, not part of this PR: register it only after the runner
-   image is promoted (gate 3) and the legacy scaler is paused and the
-   runner is drained (gate 5) — an approved pause/drain plan alone is not
-   sufficient. Model routing is
+   cutover step, not part of this PR: enrollment is held in draft MR
+   [!222037](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/222037),
+   which must merge only after the runner image is promoted (gate 3) and
+   the legacy scaler is paused and verified on the cluster (gate 5).
+   Model routing is
    currently unresolved, not enabled: the stage proxy allowlist already
    contains `gpt-6.1-sol,gpt-6-luna,gpt-6.1-terra`, but this repository is
    absent from `AGENT_DISPATCHER_CONFIG_REPOS`, and its app-interface target
@@ -130,12 +137,27 @@ until the gates below are complete.
    process the same instance simultaneously. The dispatcher profile
    reproduces the legacy KEDA windows trigger-for-trigger — weekdays
    08:00–17:00 in America/Chicago, America/New_York, and UTC, ORed — so
-   the profile provides schedule parity, not always-on coverage. The legacy
-   template has no KEDA pause mechanism (`KEDA_PAUSED` is absent), and
-   `BOT_REPLICAS: 0` only edits the Deployment: the cron `ScaledObject`
-   scales it back to one inside any window. Cutover therefore needs an
-   approved pause mechanism (for example, pausing the `ScaledObject` via an
-   approved change) before dispatch is enabled.
+   the profile provides schedule parity, not always-on coverage.
+   `BOT_REPLICAS: 0` is not a pause: it only edits the Deployment, and the
+   cron `ScaledObject` (`devbot-consoledot-integrations-cron-scaler`) HPA
+   scales it back to one inside any window. The durable pause mechanism is
+   decided — the template-param fabric pattern: template PR
+   [#43](https://github.com/RedHatInsights/consoledot-integrations-bot/pull/43)
+   adds an optional `KEDA_ANNOTATIONS` parameter (default `{}`, a no-op
+   render) applied as annotations on the cron `ScaledObject`, and
+   app-interface pause MR
+   [!222299](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/222299)
+   sets `KEDA_ANNOTATIONS: '{"autoscaling.keda.sh/paused-replicas":"0"}'`
+   on the integrations stage target. The pause is GitOps-declared, and the
+   parameter is a silent no-op until #43 merges, so #43 must merge first.
+   Before enrollment, verify the pause on the cluster: ScaledObject
+   `devbot-consoledot-integrations-cron-scaler` reports `Paused=True`, the
+   KEDA HPA is removed, and Deployment `devbot-consoledot-integrations`
+   stays at zero pods. Cutover ordering across artifacts: #43 (template
+   support) → this PR (#41) → runner image promotion
+   (`quay.io/redhat-services-prod/hcc-integrations-tenant/consoledot-integrations-bot`,
+   recording what the `latest` tag resolves to) → !222299 (pause) → pause
+   and zero-pod verification → !222037 (enrollment).
 6. Run no-work and representative work cycles after review/merge. Verify
    Jira feedback wake on an active task, one GitHub PR and one GitLab MR
    cycle, task identity, and cleanup. These are live checks against the
@@ -156,9 +178,11 @@ the legacy deployment is retired.
 Full rollback sequence:
 
 1. Remove this repository from the dispatcher configuration
-   (`AGENT_DISPATCHER_CONFIG_REPOS`) and verify the dispatcher has stopped
-   launching this profile and drained in-flight runs. The dispatcher does
-   not read `BOT_EXECUTION_ENGINE` for disabling — removal from dispatcher
+   (`AGENT_DISPATCHER_CONFIG_REPOS`; revert enrollment MR
+   [!222037](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/222037))
+   and verify the dispatcher has stopped launching this profile and
+   drained in-flight runs. The dispatcher does not read
+   `BOT_EXECUTION_ENGINE` for disabling — removal from dispatcher
    configuration is the disable path.
 2. Restore the verified pre-migration image and configuration revision
    via GitOps. The live legacy deployment ran image tag `7d30065` at the
@@ -167,6 +191,10 @@ Full rollback sequence:
    to the new runner image before cutover: the `ba2e129` Python runner
    rejects `runtime: opencode`. Setting `BOT_EXECUTION_ENGINE: python`
    alone does not restart or re-enable the legacy deployment.
-3. Release the approved pause from the cutover and resume KEDA on the
-   legacy Deployment; the cron `ScaledObject` then scales it back up
-   inside its windows.
+3. Release the pause: remove the `KEDA_ANNOTATIONS` override from the
+   integrations stage target (revert pause MR
+   [!222299](https://gitlab.cee.redhat.com/service/app-interface/-/merge_requests/222299)
+   or drop the parameter line). Verify the `ScaledObject`'s `Paused`
+   condition clears and the cron scaler resumes the legacy Deployment
+   inside its union window — Mon–Fri 08:00–23:00 UTC (08:00–22:00 UTC
+   during summer DST).
